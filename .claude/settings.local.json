@@ -1,0 +1,16 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(pip install *)",
+      "Bash(pytest tests/test_pipeline.py::test_all_agents_healthy -v)",
+      "Bash(pytest tests/test_classification.py tests/test_rca_scoring.py -v)",
+      "Bash(python -m pytest tests/test_classification.py tests/test_rca_scoring.py -v)",
+      "Bash(python -m pytest tests/test_classification.py -v)",
+      "Bash(python -m pytest tests/test_rca_scoring.py -v)",
+      "Bash(PYTHONPATH=\"agents/agent7;shared\" python -m pytest tests/test_rca_scoring.py -v)",
+      "Bash(git init *)",
+      "Bash(git commit -m ' *)",
+      "Bash(docker compose *)"
+    ]
+  }
+}

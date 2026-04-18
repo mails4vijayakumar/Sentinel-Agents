@@ -30,6 +30,7 @@ async def check_ci(entity: str, token: str) -> dict:
         results = r.json().get("result", [])
         return {"entity": entity, "found": bool(results),
                 "sys_id": results[0]["sys_id"] if results else None}
+    
 
 async def main():
     token = await get_snow_token()
