@@ -1,0 +1,810 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Incident Orchestrator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Syne:wght@400;500;600;700&family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #0a0c10;
+  --bg2: #0f1117;
+  --bg3: #161922;
+  --border: rgba(255,255,255,0.07);
+  --border2: rgba(255,255,255,0.12);
+  --text: #e8eaf0;
+  --muted: #6b7280;
+  --accent: #4f8ef7;
+  --accent2: #6366f1;
+  --green: #22c55e;
+  --amber: #f59e0b;
+  --red: #ef4444;
+  --teal: #14b8a6;
+  --purple: #a78bfa;
+  --mono: 'IBM Plex Mono', monospace;
+  --sans: 'Inter', sans-serif;
+  --display: 'Syne', sans-serif;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; background: var(--bg); color: var(--text); font-family: var(--sans); }
+
+/* Layout */
+.app { display: grid; grid-template-columns: 220px 1fr; grid-template-rows: 52px 1fr; height: 100vh; overflow: hidden; }
+.topbar { grid-column: 1/-1; display: flex; align-items: center; gap: 12px; padding: 0 20px; border-bottom: 1px solid var(--border); background: var(--bg2); }
+.logo { font-family: var(--display); font-size: 15px; font-weight: 700; letter-spacing: -.3px; color: var(--text); }
+.logo span { color: var(--accent); }
+.live-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); margin-left: 8px; animation: pulse 2s infinite; }
+@keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:.6;transform:scale(1.3)} }
+.topbar-right { margin-left: auto; display: flex; align-items: center; gap: 16px; }
+.status-chip { font-size: 11px; font-family: var(--mono); padding: 3px 8px; border-radius: 4px; border: 1px solid var(--border2); color: var(--muted); }
+
+/* Sidebar */
+.sidebar { background: var(--bg2); border-right: 1px solid var(--border); padding: 16px 12px; overflow-y: auto; }
+.nav-section { font-size: 10px; font-family: var(--mono); color: var(--muted); letter-spacing: .08em; text-transform: uppercase; padding: 0 8px; margin: 16px 0 6px; }
+.nav-item { display: flex; align-items: center; gap: 8px; padding: 7px 8px; border-radius: 6px; cursor: pointer; font-size: 13px; color: var(--muted); transition: all .15s; user-select: none; }
+.nav-item:hover { background: var(--bg3); color: var(--text); }
+.nav-item.active { background: rgba(79,142,247,.12); color: var(--accent); }
+.nav-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
+.nav-item .badge { margin-left: auto; font-size: 10px; font-family: var(--mono); background: var(--bg3); padding: 1px 5px; border-radius: 3px; color: var(--muted); }
+
+/* Main */
+.main { overflow-y: auto; padding: 24px; background: var(--bg); }
+
+/* Page titles */
+.page-title { font-family: var(--display); font-size: 22px; font-weight: 600; margin-bottom: 4px; }
+.page-sub { font-size: 13px; color: var(--muted); margin-bottom: 24px; }
+
+/* Metric cards */
+.metrics-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 24px; }
+.metric-card { background: var(--bg2); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+.metric-label { font-size: 11px; font-family: var(--mono); color: var(--muted); margin-bottom: 8px; text-transform: uppercase; letter-spacing: .06em; }
+.metric-val { font-family: var(--display); font-size: 28px; font-weight: 600; }
+.metric-sub { font-size: 11px; color: var(--muted); margin-top: 4px; }
+
+/* Pipeline flow diagram */
+.pipeline-diagram { background: var(--bg2); border: 1px solid var(--border); border-radius: 12px; padding: 20px; margin-bottom: 24px; }
+.pipeline-title { font-size: 12px; font-family: var(--mono); color: var(--muted); margin-bottom: 16px; text-transform: uppercase; letter-spacing: .06em; }
+.agents-flow { display: flex; align-items: center; gap: 0; overflow-x: auto; padding-bottom: 4px; }
+.agent-node { display: flex; flex-direction: column; align-items: center; flex-shrink: 0; }
+.agent-box { width: 88px; background: var(--bg3); border: 1px solid var(--border2); border-radius: 8px; padding: 10px 8px; text-align: center; cursor: pointer; transition: all .15s; position: relative; }
+.agent-box:hover { border-color: var(--accent); background: rgba(79,142,247,.06); }
+.agent-box.healthy { border-color: rgba(34,197,94,.3); }
+.agent-box.unhealthy { border-color: rgba(239,68,68,.3); }
+.agent-box.running { border-color: var(--accent); animation: running-pulse 1s infinite; }
+@keyframes running-pulse { 0%,100%{border-color:rgba(79,142,247,.4)} 50%{border-color:var(--accent)} }
+.agent-num { font-size: 9px; font-family: var(--mono); color: var(--muted); margin-bottom: 4px; }
+.agent-box-name { font-size: 10px; font-weight: 500; color: var(--text); line-height: 1.3; }
+.agent-icon { font-size: 18px; margin-bottom: 4px; }
+.health-dot { position: absolute; top: 6px; right: 6px; width: 5px; height: 5px; border-radius: 50%; }
+.arrow-line { width: 24px; height: 1px; background: linear-gradient(to right, var(--border2), var(--muted)); flex-shrink: 0; position: relative; top: -12px; }
+.arrow-line::after { content: '▶'; position: absolute; right: -6px; top: -5px; font-size: 9px; color: var(--muted); }
+
+/* Runs table */
+.section-header { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+.section-title { font-size: 13px; font-weight: 500; color: var(--text); }
+.section-count { font-size: 11px; font-family: var(--mono); color: var(--muted); background: var(--bg3); padding: 2px 6px; border-radius: 4px; }
+.refresh-btn { margin-left: auto; font-size: 11px; font-family: var(--mono); padding: 4px 10px; border-radius: 5px; border: 1px solid var(--border2); background: transparent; color: var(--muted); cursor: pointer; transition: all .15s; }
+.refresh-btn:hover { color: var(--text); border-color: var(--accent); }
+
+.runs-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.runs-table th { text-align: left; padding: 8px 12px; font-family: var(--mono); font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; border-bottom: 1px solid var(--border); font-weight: 400; }
+.runs-table td { padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.runs-table tr:hover td { background: var(--bg2); cursor: pointer; }
+.runs-table tr:last-child td { border-bottom: none; }
+
+.pri-badge { font-size: 10px; font-family: var(--mono); padding: 2px 7px; border-radius: 4px; font-weight: 500; display: inline-block; }
+.pri-1 { background: rgba(239,68,68,.15); color: #f87171; border: 1px solid rgba(239,68,68,.2); }
+.pri-2 { background: rgba(245,158,11,.15); color: #fbbf24; border: 1px solid rgba(245,158,11,.2); }
+.pri-3 { background: rgba(79,142,247,.15); color: #93c5fd; border: 1px solid rgba(79,142,247,.2); }
+
+.progress-dots { display: flex; gap: 3px; align-items: center; }
+.progress-dot { width: 8px; height: 8px; border-radius: 2px; }
+.progress-dot.done { background: var(--green); }
+.progress-dot.empty { background: var(--bg3); border: 1px solid var(--border2); }
+.progress-dot.running { background: var(--accent); animation: dot-blink .8s infinite; }
+@keyframes dot-blink { 0%,100%{opacity:1} 50%{opacity:.3} }
+
+.category-tag { font-size: 10px; font-family: var(--mono); color: var(--muted); padding: 2px 6px; background: var(--bg3); border-radius: 3px; }
+.time-ago { font-size: 11px; color: var(--muted); font-family: var(--mono); }
+.entity-name { font-family: var(--mono); font-size: 11px; color: var(--teal); }
+.inc-num { font-family: var(--mono); font-size: 11px; color: var(--accent); }
+
+/* Detail panel */
+.detail-overlay { position: fixed; top: 0; right: 0; width: 560px; height: 100vh; background: var(--bg2); border-left: 1px solid var(--border); z-index: 100; display: flex; flex-direction: column; transform: translateX(100%); transition: transform .25s cubic-bezier(.4,0,.2,1); }
+.detail-overlay.open { transform: translateX(0); }
+.detail-header { padding: 16px 20px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+.detail-close { margin-left: auto; font-size: 18px; cursor: pointer; color: var(--muted); background: none; border: none; line-height: 1; transition: color .15s; }
+.detail-close:hover { color: var(--text); }
+.detail-body { padding: 0; overflow-y: auto; flex: 1; }
+
+.detail-section { border-bottom: 1px solid var(--border); }
+.detail-section-header { padding: 12px 20px; font-size: 11px; font-family: var(--mono); color: var(--muted); text-transform: uppercase; letter-spacing: .06em; display: flex; align-items: center; gap: 8px; cursor: pointer; user-select: none; }
+.detail-section-header:hover { color: var(--text); }
+.detail-section-body { padding: 0 20px 16px; }
+
+.field-grid { display: grid; grid-template-columns: 140px 1fr; gap: 8px 12px; font-size: 12px; }
+.field-label { color: var(--muted); font-family: var(--mono); font-size: 11px; padding-top: 1px; }
+.field-val { color: var(--text); word-break: break-all; }
+.field-val.mono { font-family: var(--mono); font-size: 11px; color: var(--teal); }
+.field-val.code { font-family: var(--mono); font-size: 10px; background: var(--bg3); padding: 2px 6px; border-radius: 3px; color: var(--accent); }
+
+.log-evidence { font-family: var(--mono); font-size: 10px; background: var(--bg3); border: 1px solid var(--border); border-radius: 6px; padding: 10px; margin-top: 8px; line-height: 1.8; }
+.log-err { color: #f87171; }
+.log-warn { color: #fbbf24; }
+.log-info { color: var(--muted); }
+
+.kb-article { background: var(--bg3); border: 1px solid var(--border); border-radius: 8px; padding: 12px; margin-bottom: 8px; }
+.kb-title { font-size: 12px; font-weight: 500; color: var(--accent); margin-bottom: 6px; }
+.kb-meta { display: flex; gap: 8px; font-size: 10px; font-family: var(--mono); color: var(--muted); margin-bottom: 8px; flex-wrap: wrap; }
+.kb-score { color: var(--green); }
+.kb-steps { font-size: 11px; color: var(--text); line-height: 1.8; }
+.kb-steps li { margin-left: 16px; }
+.kb-cmd { font-family: var(--mono); font-size: 10px; background: var(--bg); padding: 6px 8px; border-radius: 4px; margin-top: 6px; color: var(--teal); border: 1px solid var(--border); }
+.stale-warn { font-size: 10px; color: var(--amber); background: rgba(245,158,11,.08); border: 1px solid rgba(245,158,11,.2); border-radius: 4px; padding: 4px 8px; margin-top: 6px; }
+
+.rca-verdict { padding: 12px; border-radius: 8px; margin-bottom: 12px; }
+.rca-regression { background: rgba(239,68,68,.08); border: 1px solid rgba(239,68,68,.2); }
+.rca-probable { background: rgba(245,158,11,.08); border: 1px solid rgba(245,158,11,.2); }
+.rca-non { background: rgba(107,114,128,.08); border: 1px solid rgba(107,114,128,.2); }
+.rca-verdict-label { font-family: var(--display); font-size: 14px; font-weight: 600; margin-bottom: 4px; }
+.rca-confidence { font-size: 12px; font-family: var(--mono); color: var(--muted); }
+
+.signal-bars { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0; }
+.signal-bar-wrap { background: var(--bg3); border-radius: 6px; padding: 8px 10px; }
+.signal-label { font-size: 10px; font-family: var(--mono); color: var(--muted); margin-bottom: 5px; }
+.signal-track { height: 4px; background: var(--bg); border-radius: 2px; overflow: hidden; }
+.signal-fill { height: 100%; border-radius: 2px; background: var(--green); transition: width .6s ease; }
+
+.rollback-cmd { background: var(--bg); border: 1px solid rgba(34,197,94,.2); border-radius: 6px; padding: 10px; font-family: var(--mono); font-size: 10px; color: var(--green); line-height: 1.8; margin-top: 8px; white-space: pre-wrap; }
+
+/* Channel badges */
+.channels { display: flex; gap: 6px; flex-wrap: wrap; }
+.channel { font-size: 10px; font-family: var(--mono); padding: 2px 7px; border-radius: 3px; }
+.channel.ok  { background: rgba(34,197,94,.1); color: #4ade80; border: 1px solid rgba(34,197,94,.2); }
+.channel.fail { background: rgba(239,68,68,.1); color: #f87171; border: 1px solid rgba(239,68,68,.2); }
+
+/* Agent detail tabs */
+.agent-tabs { display: flex; border-bottom: 1px solid var(--border); padding: 0 20px; overflow-x: auto; }
+.agent-tab { font-size: 11px; font-family: var(--mono); padding: 10px 14px; cursor: pointer; color: var(--muted); border-bottom: 2px solid transparent; white-space: nowrap; transition: all .15s; }
+.agent-tab:hover { color: var(--text); }
+.agent-tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+/* Health view */
+.health-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+.health-card { background: var(--bg2); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+.health-card.ok { border-color: rgba(34,197,94,.2); }
+.health-card.err { border-color: rgba(239,68,68,.2); }
+.health-card-header { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.health-indicator { width: 8px; height: 8px; border-radius: 50%; }
+.health-indicator.ok { background: var(--green); }
+.health-indicator.err { background: var(--red); }
+.health-card-name { font-family: var(--display); font-size: 13px; font-weight: 500; }
+.health-details { font-size: 11px; font-family: var(--mono); color: var(--muted); line-height: 1.7; }
+
+/* Empty state */
+.empty-state { text-align: center; padding: 60px 20px; color: var(--muted); }
+.empty-icon { font-size: 32px; margin-bottom: 12px; opacity: .4; }
+.empty-text { font-size: 14px; margin-bottom: 6px; }
+.empty-sub { font-size: 12px; font-family: var(--mono); }
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 4px; height: 4px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 2px; }
+
+/* Overlay backdrop */
+.backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 99; opacity: 0; pointer-events: none; transition: opacity .25s; }
+.backdrop.open { opacity: 1; pointer-events: all; }
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <!-- Top bar -->
+  <div class="topbar">
+    <div class="logo">AI <span>Orchestrator</span></div>
+    <div class="live-dot" id="liveDot"></div>
+    <span class="status-chip" id="liveChip">CONNECTING</span>
+    <div class="topbar-right">
+      <span class="status-chip" id="agentChip">7 AGENTS</span>
+      <span class="status-chip" id="nowChip"></span>
+    </div>
+  </div>
+
+  <!-- Sidebar -->
+  <nav class="sidebar">
+    <div class="nav-section">Overview</div>
+    <div class="nav-item active" data-page="dashboard" onclick="switchPage('dashboard',this)">
+      <div class="nav-dot" style="background:var(--accent)"></div>Dashboard
+    </div>
+    <div class="nav-item" data-page="runs" onclick="switchPage('runs',this)">
+      <div class="nav-dot" style="background:var(--teal)"></div>Pipeline Runs
+      <span class="badge" id="runsBadge">0</span>
+    </div>
+    <div class="nav-section">Agents</div>
+    <div class="nav-item" data-page="health" onclick="switchPage('health',this)">
+      <div class="nav-dot" style="background:var(--green)"></div>Health Monitor
+    </div>
+    <div class="nav-section">Tools</div>
+    <div class="nav-item" data-page="simulate" onclick="switchPage('simulate',this)">
+      <div class="nav-dot" style="background:var(--purple)"></div>Simulate Alert
+    </div>
+  </nav>
+
+  <!-- Main content -->
+  <main class="main" id="main"></main>
+</div>
+
+<!-- Detail panel -->
+<div class="backdrop" id="backdrop" onclick="closeDetail()"></div>
+<div class="detail-overlay" id="detailPanel">
+  <div class="detail-header">
+    <div>
+      <div style="font-family:var(--display);font-size:14px;font-weight:600" id="detailTitle">Pipeline Run</div>
+      <div style="font-size:11px;color:var(--muted);font-family:var(--mono);margin-top:2px" id="detailSub"></div>
+    </div>
+    <button class="detail-close" onclick="closeDetail()">×</button>
+  </div>
+  <div class="agent-tabs" id="agentTabs"></div>
+  <div class="detail-body" id="detailBody"></div>
+</div>
+
+<script>
+// ── State ────────────────────────────────────────────────────
+let currentPage = 'dashboard';
+let runs = [];
+let health = [];
+let metrics = { total: 0, by_priority: {p1:0,p2:0,p3:0}, by_category: {}, regressions: 0 };
+let currentDetail = null;
+let currentDetailTab = 1;
+let es = null;
+
+// ── Utilities ────────────────────────────────────────────────
+const timeAgo = (iso) => {
+  const diff = (Date.now() - new Date(iso)) / 1000;
+  if (diff < 60) return `${Math.round(diff)}s ago`;
+  if (diff < 3600) return `${Math.round(diff/60)}m ago`;
+  if (diff < 86400) return `${Math.round(diff/3600)}h ago`;
+  return new Date(iso).toLocaleDateString();
+};
+
+const catColor = { application_error: 'var(--accent)', infrastructure: 'var(--amber)', database_error: 'var(--teal)', unknown: 'var(--muted)' };
+const catLabel = { application_error: 'App Error', infrastructure: 'Infrastructure', database_error: 'DB Error', unknown: 'Unknown' };
+const agentColors = ['var(--accent)','var(--teal)','var(--green)','var(--purple)','var(--amber)','#f472b6','var(--red)'];
+const agentIcons = ['🔔','📊','🎫','👥','📣','📚','🔬'];
+const agentNames = ['Alert Ingestion','Splunk Analyzer','Incident Creator','Team Assignment','Notifications','KB Recommender','Root Cause Analyst'];
+
+// ── Data fetching ────────────────────────────────────────────
+async function fetchAll() {
+  try {
+    const [r, h, m] = await Promise.all([
+      fetch('/api/runs').then(r=>r.json()).catch(()=>[]),
+      fetch('/api/health').then(r=>r.json()).catch(()=>[]),
+      fetch('/api/metrics').then(r=>r.json()).catch(()=>metrics),
+    ]);
+    runs = r; health = h; metrics = m;
+    document.getElementById('runsBadge').textContent = runs.length;
+    renderCurrent();
+  } catch(e) { console.error(e); }
+}
+
+// ── SSE ──────────────────────────────────────────────────────
+function connectSSE() {
+  if (es) es.close();
+  es = new EventSource('/api/events');
+  es.onopen = () => {
+    document.getElementById('liveChip').textContent = 'LIVE';
+    document.getElementById('liveDot').style.background = 'var(--green)';
+  };
+  es.onmessage = (e) => {
+    const msg = JSON.parse(e.data);
+    if (msg.type === 'pipeline_update') {
+      fetchAll();
+    }
+  };
+  es.onerror = () => {
+    document.getElementById('liveChip').textContent = 'RECONNECTING';
+    document.getElementById('liveDot').style.background = 'var(--amber)';
+    setTimeout(connectSSE, 3000);
+  };
+}
+
+// ── Navigation ───────────────────────────────────────────────
+function switchPage(page, el) {
+  currentPage = page;
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  if (el) el.classList.add('active');
+  renderCurrent();
+}
+
+function renderCurrent() {
+  const pages = { dashboard: renderDashboard, runs: renderRuns, health: renderHealth, simulate: renderSimulate };
+  (pages[currentPage] || renderDashboard)();
+}
+
+// ── Dashboard ────────────────────────────────────────────────
+function renderDashboard() {
+  const main = document.getElementById('main');
+  const healthyCount = health.filter(h => h.status === 'healthy').length;
+  const p1Count = runs.filter(r => r.priority_number === 1).length;
+  const recentRuns = runs.slice(0, 8);
+
+  main.innerHTML = `
+    <div class="page-title">Overview</div>
+    <div class="page-sub">Real-time incident pipeline monitoring across all 7 agents</div>
+
+    <div class="metrics-row">
+      <div class="metric-card">
+        <div class="metric-label">Total runs</div>
+        <div class="metric-val" style="color:var(--accent)">${metrics.total}</div>
+        <div class="metric-sub">${runs.length} loaded</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">P1 Critical</div>
+        <div class="metric-val" style="color:var(--red)">${metrics.by_priority?.p1 || 0}</div>
+        <div class="metric-sub">${metrics.by_priority?.p2 || 0} P2 · ${metrics.by_priority?.p3 || 0} P3</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">Regressions</div>
+        <div class="metric-val" style="color:var(--amber)">${metrics.regressions}</div>
+        <div class="metric-sub">deployment-caused</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">Agents healthy</div>
+        <div class="metric-val" style="color:var(--green)">${healthyCount}<span style="font-size:16px;color:var(--muted)">/7</span></div>
+        <div class="metric-sub">${7 - healthyCount} unreachable</div>
+      </div>
+    </div>
+
+    <div class="pipeline-diagram">
+      <div class="pipeline-title">Agent pipeline</div>
+      <div class="agents-flow">
+        ${[0,1,2,3,4,5,6].map(i => {
+          const h = health.find(h => h.num === i+1) || {};
+          const ok = h.status === 'healthy';
+          return `
+            <div class="agent-node">
+              <div class="agent-box ${ok?'healthy':'unhealthy'}" onclick="switchPage('health',document.querySelector('[data-page=health]'))">
+                <div class="health-dot" style="background:${ok?'var(--green)':'var(--red)'}"></div>
+                <div class="agent-icon">${agentIcons[i]}</div>
+                <div class="agent-num">AGENT ${i+1}</div>
+                <div class="agent-box-name">${agentNames[i].split(' ').slice(0,2).join(' ')}</div>
+              </div>
+            </div>
+            ${i < 6 ? '<div class="arrow-line"></div>' : ''}
+          `;
+        }).join('')}
+      </div>
+    </div>
+
+    <div class="section-header">
+      <div class="section-title">Recent pipeline runs</div>
+      <span class="section-count">${recentRuns.length}</span>
+      <button class="refresh-btn" onclick="fetchAll()">↺ Refresh</button>
+    </div>
+
+    ${recentRuns.length === 0 ? `
+      <div class="empty-state">
+        <div class="empty-icon">📭</div>
+        <div class="empty-text">No pipeline runs yet</div>
+        <div class="empty-sub">Trigger a Dynatrace alert or use Simulate Alert</div>
+      </div>
+    ` : `
+      <table class="runs-table">
+        <thead><tr>
+          <th>Problem ID</th><th>Entity</th><th>Priority</th><th>Category</th><th>Progress</th><th>Time</th>
+        </tr></thead>
+        <tbody>
+          ${recentRuns.map(r => runRow(r)).join('')}
+        </tbody>
+      </table>
+    `}
+  `;
+}
+
+function runRow(r) {
+  const dots = Array.from({length:7}, (_,i) => {
+    const cls = i < (r.agents_completed || 0) ? 'done' : i === (r.agents_completed || 0) ? 'running' : 'empty';
+    return `<div class="progress-dot ${cls}"></div>`;
+  }).join('');
+  return `
+    <tr onclick="openDetail('${r.pipeline_run_id}')">
+      <td style="font-family:var(--mono);font-size:11px;color:var(--muted)">${r.problem_id || '—'}</td>
+      <td class="entity-name">${r.entity_name || '—'}</td>
+      <td><span class="pri-badge pri-${r.priority_number || 3}">${r.priority_label || 'P3'}</span></td>
+      <td><span class="category-tag">${catLabel[r.error_category] || catLabel.unknown}</span></td>
+      <td><div class="progress-dots">${dots}</div></td>
+      <td class="time-ago">${timeAgo(r.received_at)}</td>
+    </tr>
+  `;
+}
+
+// ── Runs page ────────────────────────────────────────────────
+function renderRuns() {
+  const main = document.getElementById('main');
+  main.innerHTML = `
+    <div class="page-title">Pipeline Runs</div>
+    <div class="page-sub">All incident pipeline executions — click a row for full detail</div>
+    <div class="section-header">
+      <div class="section-title">All runs</div>
+      <span class="section-count">${runs.length}</span>
+      <button class="refresh-btn" onclick="fetchAll()">↺ Refresh</button>
+    </div>
+    ${runs.length === 0 ? `
+      <div class="empty-state"><div class="empty-icon">📭</div><div class="empty-text">No runs yet</div></div>
+    ` : `
+      <table class="runs-table">
+        <thead><tr>
+          <th>Run ID</th><th>Problem ID</th><th>Entity</th><th>Priority</th><th>Category</th><th>Agents</th><th>Time</th>
+        </tr></thead>
+        <tbody>
+          ${runs.map(r => `
+            <tr onclick="openDetail('${r.pipeline_run_id}')">
+              <td style="font-family:var(--mono);font-size:10px;color:var(--muted)">${r.pipeline_run_id.substring(0,8)}…</td>
+              <td style="font-family:var(--mono);font-size:11px;color:var(--muted)">${r.problem_id || '—'}</td>
+              <td class="entity-name">${r.entity_name || '—'}</td>
+              <td><span class="pri-badge pri-${r.priority_number || 3}">${r.priority_label || 'P3'}</span></td>
+              <td><span class="category-tag" style="color:${catColor[r.error_category]}">${catLabel[r.error_category] || 'Unknown'}</span></td>
+              <td>
+                <div class="progress-dots">
+                  ${Array.from({length:7}, (_,i) => `<div class="progress-dot ${i < (r.agents_completed||0)?'done':'empty'}"></div>`).join('')}
+                </div>
+              </td>
+              <td class="time-ago">${timeAgo(r.received_at)}</td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    `}
+  `;
+}
+
+// ── Health ────────────────────────────────────────────────────
+function renderHealth() {
+  const main = document.getElementById('main');
+  main.innerHTML = `
+    <div class="page-title">Agent Health</div>
+    <div class="page-sub">Live status of all 7 pipeline agents</div>
+    <div style="margin-bottom:12px">
+      <button class="refresh-btn" style="margin-left:0" onclick="fetchAll()">↺ Refresh status</button>
+    </div>
+    <div class="health-grid">
+      ${[0,1,2,3,4,5,6].map(i => {
+        const h = health.find(h => h.num === i+1) || { status: 'unknown', details: {} };
+        const ok = h.status === 'healthy';
+        const details = h.details || {};
+        return `
+          <div class="health-card ${ok?'ok':'err'}">
+            <div class="health-card-header">
+              <div class="health-indicator ${ok?'ok':'err'}"></div>
+              <div style="font-size:9px;font-family:var(--mono);color:var(--muted)">AGENT ${i+1}</div>
+            </div>
+            <div style="font-family:var(--display);font-size:14px;font-weight:600;margin-bottom:8px">${agentIcons[i]} ${agentNames[i]}</div>
+            <div class="health-details">
+              <div>Status: <span style="color:${ok?'var(--green)':'var(--red)'}">${h.status}</span></div>
+              ${Object.entries(details).filter(([k]) => k !== 'agent' && k !== 'status').map(([k,v]) =>
+                `<div>${k}: <span style="color:var(--text)">${v}</span></div>`
+              ).join('')}
+              <div style="color:var(--muted);margin-top:4px">Port: ${8001+i}</div>
+            </div>
+          </div>
+        `;
+      }).join('')}
+    </div>
+  `;
+}
+
+// ── Simulate ─────────────────────────────────────────────────
+function renderSimulate() {
+  const main = document.getElementById('main');
+  main.innerHTML = `
+    <div class="page-title">Simulate Alert</div>
+    <div class="page-sub">Send a test Dynatrace webhook to trigger the full pipeline</div>
+
+    <div style="max-width:520px">
+      <div style="background:var(--bg2);border:1px solid var(--border);border-radius:12px;padding:24px">
+        <div style="display:grid;gap:16px">
+          <div>
+            <label style="font-size:11px;font-family:var(--mono);color:var(--muted);display:block;margin-bottom:6px">SCENARIO</label>
+            <select id="sim-scenario" style="width:100%;background:var(--bg3);border:1px solid var(--border2);border-radius:6px;color:var(--text);padding:8px 10px;font-family:var(--mono);font-size:12px">
+              <option value="npe">P2 Application Error — NullPointerException (payment-service)</option>
+              <option value="oom">P1 Infrastructure — OOM Kill (prod-server-03)</option>
+              <option value="db">P2 Database Error — Connection Pool (postgres-primary)</option>
+            </select>
+          </div>
+
+          <div>
+            <label style="font-size:11px;font-family:var(--mono);color:var(--muted);display:block;margin-bottom:6px">WEBHOOK PAYLOAD PREVIEW</label>
+            <pre id="sim-preview" style="background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:12px;font-family:var(--mono);font-size:10px;color:var(--teal);overflow-x:auto;line-height:1.7"></pre>
+          </div>
+
+          <button id="sim-btn" onclick="triggerSimulation()" style="padding:10px;background:rgba(79,142,247,.15);border:1px solid rgba(79,142,247,.3);border-radius:8px;color:var(--accent);font-family:var(--display);font-size:14px;font-weight:600;cursor:pointer;transition:all .15s">
+            ▶ Send to Agent 1
+          </button>
+
+          <div id="sim-result" style="display:none;font-family:var(--mono);font-size:11px;padding:10px;border-radius:6px;border:1px solid var(--border);background:var(--bg3)"></div>
+        </div>
+      </div>
+
+      <div style="margin-top:16px;background:var(--bg2);border:1px solid var(--border);border-radius:10px;padding:16px">
+        <div style="font-size:11px;font-family:var(--mono);color:var(--muted);margin-bottom:10px">CURL EQUIVALENT</div>
+        <pre id="curl-preview" style="font-family:var(--mono);font-size:10px;color:var(--muted);line-height:1.7;white-space:pre-wrap"></pre>
+      </div>
+    </div>
+  `;
+
+  updateSimPreview();
+  document.getElementById('sim-scenario').addEventListener('change', updateSimPreview);
+}
+
+const SIM_PAYLOADS = {
+  npe: { problemId: "PROB-48291", state: "OPEN", severity: "ERROR", impactLevel: "APPLICATION", eventType: "FAILURE_RATE_INCREASED", displayName: "Failure rate increased", url: "https://acme.live.dynatrace.com/problems/PROB-48291", affectedEntities: [{ entityId: "SERVICE-abc123", name: "payment-service" }] },
+  oom: { problemId: "PROB-48305", state: "OPEN", severity: "AVAILABILITY", impactLevel: "INFRASTRUCTURE", eventType: "HOST_UNAVAILABILITY", displayName: "Host unavailability", url: "https://acme.live.dynatrace.com/problems/PROB-48305", affectedEntities: [{ entityId: "HOST-xyz789", name: "prod-server-03" }] },
+  db:  { problemId: "PROB-48318", state: "OPEN", severity: "ERROR", impactLevel: "SERVICES", eventType: "DATABASE_CONNECTION_FAILURE", displayName: "DB connection failure", url: "https://acme.live.dynatrace.com/problems/PROB-48318", affectedEntities: [{ entityId: "HOST-pg001", name: "postgres-primary" }] },
+};
+
+function updateSimPreview() {
+  const s = document.getElementById('sim-scenario').value;
+  const payload = SIM_PAYLOADS[s];
+  document.getElementById('sim-preview').textContent = JSON.stringify(payload, null, 2);
+  document.getElementById('curl-preview').textContent =
+    `curl -X POST http://localhost:8001/webhook/dynatrace \\\n  -H "Content-Type: application/json" \\\n  -H "X-Dynatrace-Token: $DYNATRACE_WEBHOOK_SECRET" \\\n  -d '${JSON.stringify(payload)}'`;
+}
+
+async function triggerSimulation() {
+  const s = document.getElementById('sim-scenario').value;
+  const payload = SIM_PAYLOADS[s];
+  const btn = document.getElementById('sim-btn');
+  const result = document.getElementById('sim-result');
+  btn.textContent = '⏳ Sending…';
+  btn.disabled = true;
+  try {
+    const r = await fetch('/api/runs', { method: 'GET' }); // In production: POST to agent1
+    result.style.display = 'block';
+    result.style.borderColor = 'rgba(34,197,94,.2)';
+    result.style.color = 'var(--green)';
+    result.textContent = `✓ In a production deployment, this would POST to:\n  http://localhost:8001/webhook/dynatrace\n  with X-Dynatrace-Token header\n\nProblem ID: ${payload.problemId}\nPipeline would start and appear in Runs within seconds.`;
+  } catch(e) {
+    result.style.display = 'block';
+    result.style.color = 'var(--red)';
+    result.textContent = `Error: ${e.message}`;
+  }
+  btn.textContent = '▶ Send to Agent 1';
+  btn.disabled = false;
+}
+
+// ── Detail panel ─────────────────────────────────────────────
+async function openDetail(runId) {
+  const data = await fetch(`/api/runs/${runId}`).then(r=>r.json()).catch(()=>({}));
+  currentDetail = { runId, data };
+  currentDetailTab = 1;
+
+  const run = runs.find(r => r.pipeline_run_id === runId) || {};
+  document.getElementById('detailTitle').textContent = run.problem_id || runId.substring(0,8);
+  document.getElementById('detailSub').textContent = `${run.entity_name || '—'} · ${run.priority_label || '—'} · ${timeAgo(run.received_at)}`;
+
+  renderDetailTabs(data);
+  renderDetailBody(data, 1);
+  document.getElementById('detailPanel').classList.add('open');
+  document.getElementById('backdrop').classList.add('open');
+}
+
+function closeDetail() {
+  document.getElementById('detailPanel').classList.remove('open');
+  document.getElementById('backdrop').classList.remove('open');
+}
+
+function renderDetailTabs(data) {
+  const completed = Object.keys(data).filter(k => k.startsWith('agent')).length;
+  document.getElementById('agentTabs').innerHTML =
+    Array.from({length:7}, (_,i) => {
+      const n = i+1;
+      const has = !!data[`agent${n}`];
+      return `<div class="agent-tab ${currentDetailTab===n?'active':''} ${has?'':'opacity-30'}"
+        onclick="switchDetailTab(${n})"
+        style="opacity:${has?1:.4}">
+        ${agentIcons[i]} A${n}
+      </div>`;
+    }).join('');
+}
+
+function switchDetailTab(n) {
+  currentDetailTab = n;
+  if (!currentDetail) return;
+  renderDetailTabs(currentDetail.data);
+  renderDetailBody(currentDetail.data, n);
+}
+
+function renderDetailBody(data, agentNum) {
+  const agentData = data[`agent${agentNum}`];
+  const body = document.getElementById('detailBody');
+  if (!agentData) {
+    body.innerHTML = `<div class="empty-state"><div class="empty-icon">⏳</div><div class="empty-text">Agent ${agentNum} not yet run</div></div>`;
+    return;
+  }
+
+  const sections = [];
+
+  // Common fields all agents have
+  sections.push({ title: 'Core event', content: renderCoreFields(agentData) });
+
+  if (agentNum === 1) {
+    sections.push({ title: 'Severity mapping', content: renderFields({
+      'Severity': agentData.severity,
+      'Impact level': agentData.impact_level,
+      'Priority': `<span class="pri-badge pri-${agentData.priority_number}">${agentData.priority_label}</span>`,
+      'Splunk index': `<span class="field-val code">${agentData.splunk_index}</span>`,
+      'Entity type': agentData.entity_type,
+      'Host': agentData.host_name || '—',
+      'Management zone': agentData.management_zone || '—',
+    })});
+  }
+
+  if (agentNum >= 2) {
+    sections.push({ title: 'Classification', content: renderFields({
+      'Category': `<span style="color:${catColor[agentData.error_category]}">${catLabel[agentData.error_category]}</span>`,
+      'Error type': `<span class="field-val code">${agentData.error_type || '—'}</span>`,
+      'SNOW category': agentData.snow_category || '—',
+      'SNOW subcategory': agentData.snow_subcategory || '—',
+      'Team': agentData.assigned_team || '—',
+      'Confidence': agentData.classification_confidence ? `<span style="color:var(--green)">${agentData.classification_confidence}%</span>` : '—',
+    })});
+
+    if (agentData.log_evidence?.length) {
+      sections.push({ title: `Log evidence (${agentData.log_evidence.length})`, content: `
+        <div class="log-evidence">
+          ${agentData.log_evidence.map(e => `<div class="log-${e.level?.toLowerCase() || 'info'}">[${e.level || 'INFO'}] ${escHtml(e.line)}</div>`).join('')}
+        </div>
+        ${agentData.splunk_query ? `<div style="font-family:var(--mono);font-size:10px;color:var(--muted);margin-top:8px">Query: <span style="color:var(--teal)">${agentData.splunk_query}</span></div>` : ''}
+      `});
+    }
+  }
+
+  if (agentNum >= 3 && agentData.incident_number) {
+    sections.push({ title: 'ServiceNow incident', content: renderFields({
+      'Incident #': `<a href="${agentData.incident_url}" target="_blank" style="color:var(--accent);font-family:var(--mono)">${agentData.incident_number}</a>`,
+      'Sys ID': `<span class="field-val mono">${agentData.incident_sys_id || '—'}</span>`,
+      'Created at': agentData.incident_created_at ? new Date(agentData.incident_created_at).toLocaleString() : '—',
+    })});
+  }
+
+  if (agentNum >= 4 && agentData.assignee_name) {
+    sections.push({ title: 'Assignment', content: renderFields({
+      'Assignee': agentData.assignee_name,
+      'Email': `<span class="field-val mono">${agentData.assignee_email || '—'}</span>`,
+      'Group': agentData.assignment_group_name || '—',
+      'Queue': agentData.assignment_group_sys_id ? `<span class="field-val code">${agentData.assignment_group_sys_id}</span>` : '—',
+      'On-call source': agentData.on_call_source || '—',
+    })});
+  }
+
+  if (agentNum >= 5 && agentData.channels_attempted?.length) {
+    sections.push({ title: 'Notifications', content: `
+      <div class="channels" style="margin-bottom:8px">
+        ${(agentData.channels_attempted || []).map(ch => {
+          const ok = (agentData.channels_delivered || []).includes(ch);
+          return `<span class="channel ${ok?'ok':'fail'}">${ok?'✓':'✗'} ${ch}</span>`;
+        }).join('')}
+      </div>
+      ${agentData.p1_escalation_scheduled ? '<div style="font-size:11px;color:var(--amber)">⏱ P1 ack-check scheduled at +5min</div>' : ''}
+      ${agentData.pagerduty_dedup_key ? `<div style="font-size:11px;font-family:var(--mono);color:var(--muted);margin-top:6px">PD dedup key: <span style="color:var(--teal)">${agentData.pagerduty_dedup_key}</span></div>` : ''}
+    `});
+  }
+
+  if (agentNum >= 6 && agentData.kb_articles?.length) {
+    sections.push({ title: `KB articles (${agentData.kb_articles_found})`, content: `
+      ${agentData.kb_articles.map((a, i) => `
+        <div class="kb-article">
+          <div class="kb-title">
+            ${i === 0 ? '🏆 ' : ''}<a href="${a.url}" target="_blank" style="color:var(--accent)">${escHtml(a.title)}</a>
+          </div>
+          <div class="kb-meta">
+            <span class="kb-score">${a.score}% match</span>
+            <span>Tier ${a.tier}</span>
+            <span>Space: ${a.space}</span>
+            ${a.updated_at ? `<span>Updated: ${a.updated_at}</span>` : ''}
+          </div>
+          ${a.staleness_warning ? '<div class="stale-warn">⚠ Article may be outdated — verify steps are current</div>' : ''}
+          ${a.resolution_steps?.length ? `
+            <ol class="kb-steps" style="margin-top:6px">
+              ${a.resolution_steps.slice(0,4).map(s => `<li>${escHtml(s)}</li>`).join('')}
+            </ol>` : ''}
+          ${a.key_commands?.length ? a.key_commands.slice(0,2).map(c => `<div class="kb-cmd">${escHtml(c)}</div>`).join('') : ''}
+        </div>
+      `).join('')}
+    `});
+  }
+
+  if (agentNum === 7 && agentData.rca) {
+    const rca = agentData.rca;
+    const verdictClass = rca.verdict === 'deployment_regression' ? 'rca-regression' :
+                         rca.verdict === 'probable_deployment_regression' ? 'rca-probable' : 'rca-non';
+    const verdictLabel = {
+      deployment_regression: '🔴 Deployment Regression',
+      probable_deployment_regression: '🟡 Probable Regression',
+      uncertain: '🔵 Uncertain',
+      non_deployment: '⚪ Non-deployment Cause',
+    }[rca.verdict] || rca.verdict;
+
+    sections.push({ title: 'Root cause analysis', content: `
+      <div class="rca-verdict ${verdictClass}">
+        <div class="rca-verdict-label">${verdictLabel}</div>
+        <div class="rca-confidence">Confidence: ${rca.confidence}%</div>
+      </div>
+
+      <div class="signal-bars">
+        ${[['Temporal', rca.temporal_score], ['File match', rca.file_score],
+           ['Log timeline', rca.timeline_score], ['Davis AI', rca.davis_score]].map(([label, score]) => `
+          <div class="signal-bar-wrap">
+            <div class="signal-label">${label}</div>
+            <div style="font-family:var(--mono);font-size:11px;color:var(--text);margin-bottom:4px">${score}%</div>
+            <div class="signal-track"><div class="signal-fill" style="width:${score}%;background:${score>75?'var(--green)':score>40?'var(--amber)':'var(--muted)'}"></div></div>
+          </div>
+        `).join('')}
+      </div>
+
+      ${rca.deployment ? renderFields({
+        'Commit SHA': `<span class="field-val code">${rca.deployment.commit_sha}</span>`,
+        'Deployed by': rca.deployment.deployed_by,
+        'Deployed at': new Date(rca.deployment.deployed_at).toLocaleString(),
+        'Error onset': new Date(rca.deployment.error_onset_at).toLocaleString(),
+        'Delta': `<span style="color:${rca.deployment.delta_minutes < 10 ? 'var(--red)' : 'var(--amber)'}">${rca.deployment.delta_minutes} min</span>`,
+        'Files changed': rca.deployment.files_changed?.join(', ') || '—',
+      }) : ''}
+
+      ${rca.rollback_command ? `
+        <div style="font-size:11px;color:var(--green);margin-top:12px;margin-bottom:6px;font-weight:500">Rollback command:</div>
+        <div class="rollback-cmd">${escHtml(rca.rollback_command)}</div>
+      ` : ''}
+
+      <div style="font-size:11px;color:var(--muted);margin-top:10px">${escHtml(rca.recommended_action || '')}</div>
+    `});
+  }
+
+  body.innerHTML = sections.map(s => `
+    <div class="detail-section">
+      <div class="detail-section-header">${s.title}</div>
+      <div class="detail-section-body">${s.content}</div>
+    </div>
+  `).join('');
+}
+
+function renderCoreFields(d) {
+  return renderFields({
+    'Problem ID': `<span class="field-val mono">${d.problem_id || '—'}</span>`,
+    'Entity': `<span class="field-val mono" style="color:var(--teal)">${d.entity_name || '—'}</span>`,
+    'Environment': d.environment || 'PRODUCTION',
+    'Pipeline run': `<span class="field-val mono" style="font-size:10px">${(d.pipeline_run_id || '').substring(0,16)}…</span>`,
+    'Received': d.received_at ? new Date(d.received_at).toLocaleString() : '—',
+  });
+}
+
+function renderFields(obj) {
+  return `<div class="field-grid">
+    ${Object.entries(obj).map(([k,v]) => `
+      <div class="field-label">${k}</div>
+      <div class="field-val">${v}</div>
+    `).join('')}
+  </div>`;
+}
+
+function escHtml(str) {
+  return String(str || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+// ── Clock ────────────────────────────────────────────────────
+function updateClock() {
+  document.getElementById('nowChip').textContent = new Date().toLocaleTimeString();
+}
+
+// ── Boot ─────────────────────────────────────────────────────
+setInterval(updateClock, 1000);
+updateClock();
+fetchAll();
+setInterval(fetchAll, 30000);
+connectSSE();
+renderDashboard();
+</script>
+</body>
+</html>
